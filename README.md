@@ -1,5 +1,22 @@
 # Aktionsfinder Lebensmittel
 
+## Technische Anforderungen
+
+
+```
+# Python Version
+Python 3.14
+
+# Virtuelle Umgebung erstellen
+python -m venv .venv
+
+# Virtuelle Umgebung starten (je nach Betriebssystem unterschiedlich)
+bash: source ./.venv/Scripts/activate
+
+# Requirements installieren
+pip install -r requirements.txt
+```
+
 ## Projektbeschreibung
 
 Im Rahmen der Lehrveranstaltung _Scripting_ wurde in der ersten Vorlesung ein Lebensmittel-Preisvergleich als mögliches Projekt vorgeschlagen. Wir setzen es um.

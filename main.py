@@ -1,16 +1,11 @@
 import requests
 import sys
 import os
+import playwright
 import time
 from bs4 import BeautifulSoup
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from webdriver_manager.chrome import ChromeDriverManager
-from webdriver_manager.core.os_manager import ChromeType
+from playwright.sync_api import sync_playwright
+from urllib.parse import urlparse
 
 
 def billaScraper():
@@ -39,7 +34,7 @@ def billaScraper():
 
 def sparScraper():
     """
-    Scraping gets blocked --> Selenium
+    Scraping gets blocked --> Playwright
     """
 
     url = "https://www.spar.at/aktionen/steiermark"
@@ -62,123 +57,61 @@ def sparScraper():
 
 def adegScraper():
 
-    PLZ = 7471
+    PLZ = "7471"
 
-    options = webdriver.ChromeOptions()
-    options.binary_location = (
-        r"C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe"
-    )
+    with sync_playwright() as p:
+        user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-    driver_path = ChromeDriverManager(driver_version="143").install()
+        browser = p.chromium.launch(
+            headless=True, args=["--disable-blink-features=AutomationControlled"]
+        )
 
-    # options.add_argument("--headless")
-    driver = webdriver.Chrome(service=Service(driver_path), options=options)
+        context = browser.new_context(
+            user_agent=user_agent, viewport={"width": 520, "height": 680}
+        )
 
-    try:
-        driver.get("https://www.adeg.at/flugblatt-aktionen/adeg-flugblatt")
-        wait = WebDriverWait(driver, 10)
+        page = context.new_page()
 
-        # Cookie Banner Handling
-        print("Accepting Cookies ...")
+        try:
+            print("Getting Adeg PDF")
 
-        accept_cookie_btn = wait.until(
-            EC.element_to_be_clickable(
-                (By.XPATH, "//button[contains(text(), 'Cookies erlauben')]")
+            page.goto("https://www.adeg.at/flugblatt-aktionen/adeg-flugblatt")
+            page.get_by_role("button", name="Cookies erlauben").click()
+            page.get_by_role("link", name="Jetzt Markt wählen").nth(1).click()
+            page.get_by_role(
+                "combobox", name="PLZ, Ort oder Namen eingeben"
+            ).press_sequentially(PLZ, delay=150)
+
+            city_suggestions = page.locator("#merchant-search-term__option--0")
+            city_suggestions.click()
+
+            market_suggestions = page.locator(
+                "#merchant-selector-results > li:nth-child(1) > a"
             )
-        )
+            market_suggestions.click()
 
-        accept_cookie_btn.click()
+            page.get_by_role("link", name="Auswahl speichern").click()
+            page.goto("https://www.adeg.at/flugblatt-aktionen/adeg-flugblatt")
 
-        print("Cookies accepted ...")
+            print("Downloading Adeg PDF")
+            pdf_url = page.get_by_role(
+                "link", name="FLUGBLATT DOWNLOADEN (PDF)"
+            ).evaluate("x => x.href")
 
-        time.sleep(2)
+            with open(f"./leaflets/adeg_{PLZ}.pdf", "wb") as f:
+                f.write(page.request.get(pdf_url).body())
 
-        # Selecting market
-        print("Selecting market ...")
-
-        select_market_btn = wait.until(
-            EC.element_to_be_clickable(
-                (By.XPATH, "//a[contains(text(), 'Jetzt Markt wählen')]")
-            )
-        )
-
-        print("Clicking on 'Jetzt Markt wählen'")
-
-        select_market_btn.click()
-
-        # Search Input Handling
-        print("Search for given PLZ")
-
-        search_input = wait.until(
-            EC.visibility_of_element_located((By.CSS_SELECTOR, "#merchant-search-term"))
-        )
-
-        search_input.clear()
-        search_input.send_keys(PLZ)
-        time.sleep(1)
-        search_input.send_keys(Keys.ENTER)
-
-        # Select first result
-
-        first_market = wait.until(
-            EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "#merchant-selector-results > li:nth-child(1) > a")
-            )
-        )
-
-        print("Clicking on first result field")
-
-        first_market.click()
-
-        # Save chosen market
-
-        chosen_market = wait.until(
-            EC.element_to_be_clickable(
-                (
-                    By.CSS_SELECTOR,
-                    "#merchant-selector-detail > div:nth-child(6) > p:nth-child(1) > a",
-                )
-            )
-        )
-
-        chosen_market.click()
-
-        # Get back to url
-
-        driver.get("https://www.adeg.at/flugblatt-aktionen/adeg-flugblatt")
-
-        # PDF Creation
-        print("Downloading PDF")
-
-        pdf_element = wait.until(
-            EC.presence_of_element_located(
-                (
-                    By.XPATH,
-                    "//a[contains(@title,'Flugblatt PDF Download') and contains(@href,'pdf')]",
-                )
-            )
-        )
-
-        pdf_url = pdf_element.get_attribute("href")
-
-        print(f"PDF URL found: {pdf_url}")
-
-        if pdf_url:
-            response = requests.get(pdf_url)
-            with open("./leaflets/adeg_flugblatt.pdf", "wb") as f:
-                f.write(response.content)
-            print("PDF Download completed")
-
-    except Exception as e:
-        print("ERROR:")
-        print(e)
-    finally:
-        driver.quit()
+        except Exception as e:
+            print(e)
+        finally:
+            context.close()
+            browser.close()
+            print("Downloaded Adeg PDF")
 
 
-def main():
+if __name__ == "__main__":
 
-    os.makedirs("leaflets", exist_ok=True)
+    os.makedirs("./leaflets", exist_ok=True)
 
     if len(sys.argv) > 1:
         print(f"Übergebene Argumente: {sys.argv[1:]}")
@@ -186,8 +119,5 @@ def main():
     validParameter = ["billa", "spar", "lidl", "hofer", "adeg"]
 
     # sparScraper()
-    # billaScraper()
+    billaScraper()
     adegScraper()
-
-
-main()

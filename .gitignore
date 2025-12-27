@@ -1,3 +1,5 @@
-.venv/
+/.venv/
 *.pdf
 *.html
+*.png
+/leaflets/

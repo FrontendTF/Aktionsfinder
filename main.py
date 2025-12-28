@@ -3,6 +3,7 @@ import sys
 import os
 import playwright
 import time
+import datetime
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 from urllib.parse import urlparse
@@ -17,42 +18,65 @@ def billaScraper():
 
     links = soup.find_all("a")
 
-    i = 0
+    try:
+        i = 0
 
-    for link in links:
-        if ".pdf" in link.get("href", []):
-            i += 1
-            print("Downloading Billa PDF: " + str(i))
+        for link in links:
+            if ".pdf" in link.get("href", []):
+                i += 1
+                print("Downloading Billa PDF: " + str(i))
 
-            res = requests.get(link.get("href"))
+                res = requests.get(link.get("href"))
 
-            with open("./leaflets/BillaFlugblatt" + str(i) + ".pdf", "wb") as pdf:
-                pdf.write(res.content)
+                with open("./leaflets/BillaFlugblatt" + str(i) + ".pdf", "wb") as pdf:
+                    pdf.write(res.content)
 
-            print("Billa PDF", i, "downloaded")
+                print("Billa PDF", i, "downloaded")
+
+    except Exception as e:
+        # print(e)
+        print("Error while downloading Billa PDF")
 
 
-def sparScraper():
-    """
-    Scraping gets blocked --> Playwright
-    """
+def hoferScraper():
 
-    url = "https://www.spar.at/aktionen/steiermark"
+    with sync_playwright() as p:
+        user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-    res = requests.get(url)
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--disable-blink-features=AutomationControlled"],
+            slow_mo=1000,
+        )
 
-    soup = BeautifulSoup(res.content, "html.parser")
+        context = browser.new_context(
+            user_agent=user_agent, viewport={"width": 520, "height": 680}
+        )
 
-    with open("spar_debug.html", "w") as f:
-        f.write(soup.prettify())
+        page = context.new_page()
 
-    links = soup.find_all("a")
+        try:
+            print("Getting Hofer PDF")
 
-    print(len(links))
+            page.goto("https://www.hofer.at/de/angebote.html")
+            page.get_by_role("button", name="Alle bestätigen").click()
+            page.get_by_role("link", name="Online Flugblatt").click()
 
-    for link in links:
-        # if ".pdf" in link.get("href", []):
-        print(link)
+            print("Downloading Hofer PDF")
+
+            pdf_url = page.locator("#downloadAsPdf").evaluate("x => x.href")
+
+            with open(f"./leaflets/HoferFlugblatt.pdf", "wb") as f:
+                f.write(page.request.get(pdf_url).body())
+
+            print("Downloaded Hofer PDF")
+
+        except Exception as e:
+            # print(e)
+            print("Error while downloading Hofer PDF")
+        finally:
+            context.close()
+            browser.close()
 
 
 def adegScraper():
@@ -101,12 +125,14 @@ def adegScraper():
             with open(f"./leaflets/adeg_{PLZ}.pdf", "wb") as f:
                 f.write(page.request.get(pdf_url).body())
 
+            print("Downloaded Adeg PDF")
+
         except Exception as e:
-            print(e)
+            # print(e)
+            print("Error while downloading Adeg PDF")
         finally:
             context.close()
             browser.close()
-            print("Downloaded Adeg PDF")
 
 
 if __name__ == "__main__":
@@ -114,10 +140,10 @@ if __name__ == "__main__":
     os.makedirs("./leaflets", exist_ok=True)
 
     if len(sys.argv) > 1:
-        print(f"Übergebene Argumente: {sys.argv[1:]}")
+        print(f"Given arguments: {sys.argv[1:]}")
 
-    validParameter = ["billa", "spar", "lidl", "hofer", "adeg"]
+    validParameter = ["billa", "hofer", "adeg"]
 
-    # sparScraper()
+    hoferScraper()
     billaScraper()
     adegScraper()

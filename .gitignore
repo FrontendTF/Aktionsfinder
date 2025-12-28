@@ -4,3 +4,4 @@
 *.png
 /leaflets/
 *.zip
+.env

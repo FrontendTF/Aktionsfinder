@@ -45,6 +45,18 @@ try:
             # change price format
             price_text = row.get("new_price_text", "").strip()
 
+            # pattern needs rework for prices like 199?00 where comma is missing
+
+            if price_text:
+                if "," in price_text and "." in price_text:
+                    price_text = price_text.replace(".", "")
+                    row["new_price_eur"] = price_text.replace(",", ".")
+
+            match = re.search(r"[0-9]+[,.][0-9]{2}", price_text)
+
+            if match:
+                price_text = match.group()
+
             if price_text:
                 if "," not in price_text and "." not in price_text:
                     try:

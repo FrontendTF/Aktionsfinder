@@ -1,5 +1,9 @@
 # Aktionsfinder Lebensmittel
 
+Diese `README.md` dokumentiert die **Zielsetzung und Ausgangslage vor Projektstart** und wird **nicht nachträglich angepasst**.
+Aktuelle Dokumentation
+Siehe im Ordner: [docs/](docs/documentation.md)
+
 ## Technische Anforderungen
 
 

@@ -4,7 +4,7 @@ import time
 import random
 from pathlib import Path
 from typing import Optional, List
-from datetime import date
+from datetime import date, timedelta
 import fitz  # PyMuPDF
 import pandas as pd
 from dotenv import load_dotenv
@@ -45,6 +45,7 @@ class PromoItem(BaseModel):
     old_price_text: Optional[str] = Field(None, description="Alter/Statt-Preis wie gedruckt, falls vorhanden")
     old_price_eur: Optional[float] = Field(None, description="Nur wenn eindeutiger Einzelpreis")
     condition_text: Optional[str] = Field(None, description="Bedingung (ab x Stück, 1+1 gratis, 2+1, 2 für 3€ etc.)")
+    validity_text: Optional[str] = Field(None,description="Tageinschränkung beim Produkt (z.B. 'FR & SA', 'DO, MO-MI', 'gültig am FR, 9.1. & SA, 10.1.2026')")
 
 
 class PageResult(BaseModel):
@@ -58,6 +59,7 @@ RE_CTRL = re.compile(r"(?i)<ctrl\d+>") # im Output kommen abundzu <ctrl\d+> vor 
 
 # WICHTIG: Standard Preis Pattern: 1.23 oder 1,23
 RE_SINGLE_PRICE = re.compile(r"(\d{1,3}[,.]\d{2})")
+RE_EXPLICIT_DATE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{2,4})?") # Date
 
 #Zeilenumbrüche, Mehrfachspace, control Artifakte entfernen
 def clean_text(s: Optional[str]) -> Optional[str]:
@@ -86,6 +88,149 @@ def parse_single_price_eur(s: Optional[str]) -> Optional[float]:
 # Aktionsfeld True wenn alter UND neuer Preis als Zahl vorhanden sind
 def compute_aktion(old_eur: Optional[float], new_eur: Optional[float]) -> bool:
     return old_eur is not None and new_eur is not None
+
+# Week
+
+
+DAY_MAP = {
+    "MO": 0, "MONTAG": 0,
+    "DI": 1, "DIENSTAG": 1,
+    "MI": 2, "MITTWOCH": 2,
+    "DO": 3, "DONNERSTAG": 3,
+    "FR": 4, "FREITAG": 4,
+    "SA": 5, "SAMSTAG": 5,
+    "SO": 6, "SONNTAG": 6,
+}
+
+def compress_dates_to_ranges(dates: list[date]) -> list[tuple[date, date]]:
+    if not dates:
+        return []
+    dates = sorted(set(dates))
+    ranges = []
+    start = prev = dates[0]
+    for d in dates[1:]:
+        if d == prev + timedelta(days=1):
+            prev = d
+        else:
+            ranges.append((start, prev))
+            start = prev = d
+    ranges.append((start, prev))
+    return ranges
+
+def _norm_validity_text(s: Optional[str]) -> Optional[str]:
+    if not s:
+        return None
+    s = clean_text(s)
+    if not s:
+        return None
+    s = s.upper()
+    s = s.replace("UND", "&")
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+def _daterange(d1: date, d2: date):
+    cur = d1
+    while cur <= d2:
+        yield cur
+        cur += timedelta(days=1)
+
+def _parse_explicit_dates(validity_text: str, fallback_year: int) -> list[date]:
+    found = []
+    years = []
+    for d, m, y in RE_EXPLICIT_DATE.findall(validity_text):
+        if y:
+            yy = int(y)
+            if yy < 100:
+                yy += 2000
+            years.append(yy)
+    year_to_use = years[0] if years else fallback_year
+
+    for d, m, y in RE_EXPLICIT_DATE.findall(validity_text):
+        dd = int(d)
+        mm = int(m)
+        if y:
+            yy = int(y)
+            if yy < 100:
+                yy += 2000
+        else:
+            yy = year_to_use
+        try:
+            found.append(date(yy, mm, dd))
+        except ValueError:
+            pass
+
+    # unique + sort
+    return sorted(set(found))
+
+def _weekdays_from_text(validity_text: str) -> set[int]:
+    # Beispiele: "FR & SA", "DO, MO-MI", "SAMSTAG & SONNTAG"
+    t = validity_text.replace(",", " ").replace("&", " ")
+    parts = t.split()
+
+    weekdays: set[int] = set()
+
+    i = 0
+    while i < len(parts):
+        token = parts[i].strip()
+        # Range wie MO-MI
+        if "-" in token:
+            a, b = token.split("-", 1)
+            a = a.strip()
+            b = b.strip()
+            if a in DAY_MAP and b in DAY_MAP:
+                start = DAY_MAP[a]
+                end = DAY_MAP[b]
+                if start <= end:
+                    weekdays.update(range(start, end + 1))
+                else:
+                    # wrap (selten, aber safe): FR-MO
+                    weekdays.update(list(range(start, 7)) + list(range(0, end + 1)))
+        else:
+            if token in DAY_MAP:
+                weekdays.add(DAY_MAP[token])
+        i += 1
+
+    return weekdays
+
+def compute_item_valid_dates(
+    leaflet_datum_von: Optional[str],
+    leaflet_datum_bis: Optional[str],
+    validity_text: Optional[str]
+) -> tuple[Optional[str], Optional[str]]:
+    """
+    Returns: (validity_text_norm, valid_dates_str)
+    valid_dates_str = "YYYY-MM-DD;YYYY-MM-DD;..."
+    """
+    dv = parse_iso_date(leaflet_datum_von)
+    db = parse_iso_date(leaflet_datum_bis)
+    vt = _norm_validity_text(validity_text)
+
+    if not dv or not db:
+        return vt, None
+
+    if not vt:
+        # Keine Einschränkung => optional None lassen (bedeutet "gilt ganze Woche")
+        return None, None
+
+    # 1) Explizite Datumsangaben?
+    explicit = _parse_explicit_dates(vt, fallback_year=dv.year)
+    if explicit:
+        dates = [d for d in explicit if dv <= d <= db]
+        if not dates:
+            return vt, None
+        return vt, ";".join(d.isoformat() for d in dates)
+
+    # 2) Wochentage ableiten
+    wds = _weekdays_from_text(vt)
+    if not wds:
+        return vt, None
+
+    dates = [d for d in _daterange(dv, db) if d.weekday() in wds]
+    if not dates:
+        return vt, None
+
+    return vt, ";".join(d.isoformat() for d in dates)
+
 
 # Datum Konv.
 def parse_iso_date(s: Optional[str]) -> Optional[date]:
@@ -152,9 +297,12 @@ def extract_validity_from_first_pages(client: genai.Client, doc: fitz.Document) 
     parts = [to_part_jpg(render_page_jpg(doc, i, RENDER_ZOOM, JPEG_QUALITY)) for i in page_indices]
 
     prompt = (
-        "Lies aus den Prospektseiten den Gültigkeitszeitraum (z.B. 'gültig von ... bis ...'). "
-        "Gib JSON zurück: {\"datum_von\": \"YYYY-MM-DD\"|null, \"datum_bis\": \"YYYY-MM-DD\"|null}. "
-        "Nicht raten."
+        "Extrahiere NUR den allgemeinen Prospektzeitraum aus der Kopfzeile, der mit "
+        "'VON ... BIS ...' oder 'GÜLTIG VON ... BIS ...' angegeben ist "
+        "(z.B. 'VON DONNERSTAG, 8.1. BIS MITTWOCH, 14.1.2026'). "
+        "Ignoriere Aktionshinweise wie 'gültig am FR...' oder 'Freitag und Samstag'. "
+        "Gib JSON zurück: {\"datum_von\":\"YYYY-MM-DD\"|null,\"datum_bis\":\"YYYY-MM-DD\"|null}. "
+        "Wenn beim Startdatum kein Jahr steht, nimm das Jahr vom Enddatum. Nicht raten."
     )
 
     def _call():
@@ -182,8 +330,9 @@ Regeln:
 - new_price_*: der zu zahlende Preis (Text + ggf. eur, wenn eindeutiger Einzelpreis).
 - old_price_*: nur wenn alter Preis sichtbar (z.B. 'Statt', durchgestrichen).
 - KEINE Ersparnis-/%-Infos extrahieren.
-- condition_text: wenn Bedingungen sichtbar sind (ab x Stück, 1+1 gratis, 2+1, 2 für 3€, Mit Karte, ...), MUSS condition_text gesetzt sein.
+- condition_text: wenn Bedingungen sichtbar sind (ab x Stück, 1+1 gratis, 2+1, 2 für 3€, Mit Karte, ...), MUSS condition_text gesetzt sein. - NICHT die Tageinschränkung
 - Wenn Preis nicht eindeutig Einzelpreis ist (2 für 3€, €/kg, ab 2 Stück...), dann *_eur = null, aber *_text setzen.
+- validity_text: wenn beim Produkt eine Tage-/Datums-Einschränkung sichtbar ist (FR & SA, SA+SO, DO, MO-MI, 'gültig am ...'), extrahiere sie exakt.
 - Keine Vermutungen.
 """
 
@@ -280,21 +429,60 @@ def main():
                     it.old_price_text is None and it.old_price_eur is None and
                     it.condition_text is None):
                     continue
+                it.validity_text = clean_text(getattr(it, "validity_text", None))
+                vt_norm, valid_dates = compute_item_valid_dates(validity.datum_von, validity.datum_bis, it.validity_text)
 
-                page_rows.append({
-                    "leaflet_file": pdf_path.name,
-                    "page": page_no,
-                    "product_name": it.product_name,
-                    "new_price_text": it.new_price_text,
-                    "new_price_eur": it.new_price_eur,
-                    "old_price_text": it.old_price_text,
-                    "old_price_eur": it.old_price_eur,
-                    "condition_text": it.condition_text,
-                    "aktion": aktion,
-                    "datum_von": validity.datum_von,
-                    "datum_bis": validity.datum_bis,
-                    "status": status,
-                })
+                # Wenn keine Einschränkung: gilt ganze Woche (globaler Zeitraum)
+                if not valid_dates:
+                    page_rows.append({
+                        "leaflet_file": pdf_path.name,
+                        "page": page_no,
+                        "product_name": it.product_name,
+                        "new_price_text": it.new_price_text,
+                        "new_price_eur": it.new_price_eur,
+                        "old_price_text": it.old_price_text,
+                        "old_price_eur": it.old_price_eur,
+                        "condition_text": it.condition_text,
+                        "aktion": aktion,
+
+                        # global
+                        "leaflet_datum_von": validity.datum_von,
+                        "leaflet_datum_bis": validity.datum_bis,
+
+                        # item = global
+                        "datum_von": validity.datum_von,
+                        "datum_bis": validity.datum_bis,
+
+                        "status": status,
+                        "validity_text": vt_norm,
+                        "valid_dates": None,
+                    })
+                else:
+                    dates = [date.fromisoformat(x) for x in valid_dates.split(";")]
+                    for d_from, d_to in compress_dates_to_ranges(dates):
+                        item_status = compute_status(d_from.isoformat(), d_to.isoformat(), today)
+                        page_rows.append({
+                            "leaflet_file": pdf_path.name,
+                            "page": page_no,
+                            "product_name": it.product_name,
+                            "new_price_text": it.new_price_text,
+                            "new_price_eur": it.new_price_eur,
+                            "old_price_text": it.old_price_text,
+                            "old_price_eur": it.old_price_eur,
+                            "condition_text": it.condition_text,
+                            "aktion": aktion,
+
+                            "leaflet_datum_von": validity.datum_von,
+                            "leaflet_datum_bis": validity.datum_bis,
+
+                            # item-spezifisch!
+                            "datum_von": d_from.isoformat(),
+                            "datum_bis": d_to.isoformat(),
+
+                            "status": item_status,
+                            "validity_text": vt_norm,
+                            "valid_dates": valid_dates,
+                        })
             # Alles in eine Output Datei und nur beim ersten Header schreiben
             if page_rows:
                 pd.DataFrame(page_rows).to_csv(

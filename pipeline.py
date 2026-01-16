@@ -14,6 +14,9 @@ def main() -> None:
         Step(root / "main.py"),
         Step(root / "parsing.py"),
         Step(root / "clean-fields.py"),
+        Step(root / "postprocessing.py"),
+        Step(root / "fix_discounts.py"),
+        Step(root / "fix_status_duplicates.py")
     ]
 
     for step in steps:
@@ -23,8 +26,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-
-
-
 

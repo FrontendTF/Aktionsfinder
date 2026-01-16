@@ -5,7 +5,7 @@ import sys
 if len(sys.argv) > 1:
     filename = sys.argv[1]
 else:
-    filename = "aktionen_all.csv"
+    filename = "aktionen_items.csv"
 
 keywords_to_remove = ["gratis", "extrem aktion", ","]
 required_keywords = ["ab", "je", "+", "pro", "inkl."]

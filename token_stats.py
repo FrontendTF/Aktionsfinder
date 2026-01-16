@@ -18,6 +18,7 @@ def print_end(counter: dict):
 USD_PER_INPUT_TOKEN = 0.10 / 1_000_000      # $0.0000001 aktuellen Preise von Google AI für 1mio Input Tokens
 USD_PER_OUTPUT_TOKEN = 0.40 / 1_000_000     # $0.0000004
 
+'''
 def print_costs(counter: dict, usd_to_eur: float = 0.86):
     cost_prompt_usd = counter["prompt"] * USD_PER_INPUT_TOKEN
     cost_out_usd = counter["candidates"] * USD_PER_OUTPUT_TOKEN
@@ -33,3 +34,4 @@ def print_costs(counter: dict, usd_to_eur: float = 0.86):
     )
 
 
+'''

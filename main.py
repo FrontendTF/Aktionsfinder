@@ -37,7 +37,7 @@ def billaScraper():
         # print(e)
         print("Error while downloading Billa PDF")
 
-"""
+#"""
 def hoferScraper():
 
     with sync_playwright() as p:
@@ -77,7 +77,7 @@ def hoferScraper():
         finally:
             context.close()
             browser.close()
-"""
+#"""
 
 def adegScraper():
 
@@ -144,6 +144,6 @@ if __name__ == "__main__":
 
     validParameter = ["billa", "hofer", "adeg"]
 
-    #hoferScraper()
+    hoferScraper()
     billaScraper()
     adegScraper()

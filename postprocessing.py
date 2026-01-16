@@ -93,7 +93,7 @@ def upper_norm(s: str) -> str:
 
 def is_noise_validity(vt: str) -> bool:
     # Wenn % oder € oder JE drin: sehr wahrscheinlich KEIN Datum/Tag siehe in aktionen_items.csv
-    if "%" in vt or "€" or "JE" in vt:
+    if "%" in vt or "€" in vt or "JE" in vt:
         return True
     # "BIS ZU 140" etc. -> noise, solange kein Datum drin ist
     if "BIS ZU" in vt and not RE_DATE.search(vt):

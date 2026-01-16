@@ -115,9 +115,9 @@ Wenn ein Datum dabei ist ist es gültig X
   gilt der Preis nur “Fr–Sa” oder die ganze Woche?
   gehört “1+1 gratis” zum Artikel oder ist es ein Banner?
 
-![X](./pictures/2.png) ![X](./pictures/3.png) ![X](./pictures/3.png) ![X](./pictures/4.png)
-![X](./pictures/5.png) ![X](./pictures/6.png) ![X](./pictures/7.png) ![X](./pictures/8.png)
-![X](./pictures/9.png) ![X](./pictures/10.png)
+![X](/pictures/2.png) ![X](/pictures/3.png) ![X](/pictures/3.png) ![X](/pictures/4.png)
+![X](/pictures/5.png) ![X](/pictures/6.png) ![X](/pictures/7.png) ![X](/pictures/8.png)
+![X](/pictures/9.png) ![X](/pictures/10.png)
 
 ## 6. Zentrale Logik im Detail
 
@@ -127,7 +127,7 @@ Wenn ein Datum dabei ist ist es gültig X
 - **Adeg**: Playwright (Headless Chromium), Markt per PLZ auswählen, PDF-Download-Link auslesen.
 - **Hofer**: Playwright-Variante existiert, ist aktuell auskommentiert.
 
-- ![Scraping Adeg](./pictures/scraping.png)
+- ![Scraping Adeg](/pictures/scraping.png)
 
 ### 6.2 `parsing.py` - Extraktion
 
@@ -139,7 +139,7 @@ Schritte pro PDF:
    - Seite als JPEG rendern (`render_page_jpg`, Zoom 2.4, Qualität 70)
      Wieso? Weil kleinere Schriften grau auf weiß nicht erkannt werden. Zuerst ZF 1.8 dann auf 2.4.
 
-- ![PDF Rendering](./pictures/PDFrendering.png)
+- ![PDF Rendering](/pictures/PDFrendering.png)
   Die Funktion rendert eine bestimmte PDF-Seite mit einem Skalierungsfaktor (zoom) als Pixmap und gibt sie als JPEG-Bytes in wählbarer Qualität (quality) zurück, um Datenmenge/Token zu sparen. Der try/except ist ein Fallback, weil PyMuPDF je nach Version das Ausgabeformat als "jpeg" oder "jpg" akzeptiert.
   Ein types.Part sagt Gemini: dieser Input-Block ist ein Bild (über mime_type="image/jpeg") und enthält die Bilddaten (data=...). Dadurch behandelt Gemini den Inhalt als visuelles Material und nicht als normalen Text.
 
@@ -152,7 +152,7 @@ Schritte pro PDF:
 - Gemini muss ins vorgegebene Schema passen (`Validity`, `PromoItem`, `PageResult`), ansonsten Null.
 - Reduziert "Halluzinationen" und stabilisiert Parsing, in unserm Fall sehr wichtig weil wir über 50 Seiten einlesen.
 
-![Pydantic Shema Vorgabe](./pictures/Pydantic.png)
+![Pydantic Shema Vorgabe](/pictures/Pydantic.png)
 
 **Rate Limits:**
 
@@ -201,7 +201,7 @@ BillaFlugblatt1.pdf,1,Dallmayr Prodomo div. Sorten 500 g,"11,99",11.99,,,,False,
 BillaFlugblatt1.pdf,1,Dallmayr Prodomo div. Sorten 500 g,"8,99",8.99,,,,False,2026-01-16,2026-01-17,laufend,FR & SA,2026-01-16;2026-01-17
 ```
 
-![Aller Erste Seite](./pictures/notpossible.png)
+![Aller Erste Seite](/pictures/notpossible.png)
 
 - **Layout-Unterschiede** (Billa/Adeg/Hofer): Boxen, Farben, kleine Schrift -> unterschiedliche Erkennungsqualität.
 - **Tokenverbrauch vs. Genauigkeit**: höherer Render-Zoom verbessert kleine Texte, kostet aber mehr Tokens.
@@ -226,7 +226,6 @@ Ohne Gemini wäre es nicht möglich gewesen sei es im Code oder beim Parsen. Det
 ## Team
 
 Thomas Feyerl
-
 Rossmann Markus
 
 Gemini

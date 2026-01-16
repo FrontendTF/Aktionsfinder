@@ -9,3 +9,4 @@ png
 .vscode/
 __pycache__/
 .txt
+!Aktionsfinder.pdf
